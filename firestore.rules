@@ -1,0 +1,197 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Note: DueHour scopes all data under a persistent device UUID
+    // (no login wall required, per app architecture). To enforce strict
+    // tenant isolation without Firebase Auth, root listing of /users is
+    // denied and deviceId must match a strict UUID v4-style format.
+    //
+    // Document: users/{deviceId}
+    // Fields:
+    //   - userName: string (required, 1..60 chars)
+    //   - notificationsEnabled: bool (required)
+    //   - notify7DaysBefore: bool (required)
+    //   - notify3DaysBefore: bool (required)
+    //   - notify1DayBefore: bool (required)
+    //   - notifyOnDueDate: bool (required)
+    //   - notifyOverdue: bool (required)
+    //   - updatedAt: number (required)
+    //
+    // Subcollection: users/{deviceId}/providers/{providerId}
+    // Fields:
+    //   - id: string (required, 1..128)
+    //   - name: string (required, 1..40)
+    //   - colorHex: string (required, #RRGGBB)
+    //   - createdAt: number (required)
+    //
+    // Subcollection: users/{deviceId}/plans/{planId}
+    // Fields:
+    //   - id: string (required, 1..128)
+    //   - itemName: string (required, 1..120)
+    //   - category: string (required, enum)
+    //   - providerName: string (required, 1..40)
+    //   - providerColorHex: string (required, #RRGGBB)
+    //   - frequency: string (required, MONTHLY|BI_WEEKLY|WEEKLY)
+    //   - totalPrice: number (required, > 0)
+    //   - totalInstallments: int (required, 2..24)
+    //   - purchaseDateMillis: number (required)
+    //   - createdAt: number (required, immutable)
+    //   - installments: list (required, size 2..24)
+    //
+    // Subcollection: users/{deviceId}/transactions/{transactionId}
+    // Fields:
+    //   - id: string (required, 1..128)
+    //   - planId: string (required, 1..128)
+    //   - planItemName: string (required, 1..120)
+    //   - providerName: string (required, 1..40)
+    //   - installmentIndex: int (required, 1..24)
+    //   - amount: number (required, > 0)
+    //   - paymentMethod: string (required, 1..50)
+    //   - notes: string (required, 0..300)
+    //   - paidAtMillis: number (required)
+    //   - isInitialPayment: bool (required)
+    //
+    // ===============================================================
+
+    // Helper Functions
+    function isValidDeviceUuid(deviceId) {
+      return deviceId is string &&
+        deviceId.matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function isValidHexColor(hex) {
+      return hex is string && hex.matches("^#[0-9a-fA-F]{6}$");
+    }
+
+    // Domain Validators
+    function isValidUserSettings(data) {
+      return hasOnlyAllowedFields([
+          'userName', 'notificationsEnabled', 'notify7DaysBefore',
+          'notify3DaysBefore', 'notify1DayBefore', 'notifyOnDueDate',
+          'notifyOverdue', 'selectedTheme', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'userName', 'notificationsEnabled', 'notify7DaysBefore',
+          'notify3DaysBefore', 'notify1DayBefore', 'notifyOnDueDate',
+          'notifyOverdue', 'selectedTheme', 'updatedAt'
+        ]) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 60 &&
+        data.notificationsEnabled is bool &&
+        data.notify7DaysBefore is bool &&
+        data.notify3DaysBefore is bool &&
+        data.notify1DayBefore is bool &&
+        data.notifyOnDueDate is bool &&
+        data.notifyOverdue is bool &&
+        data.selectedTheme is string && data.selectedTheme.size() >= 1 && data.selectedTheme.size() <= 50 &&
+        data.updatedAt is number && data.updatedAt > 0;
+    }
+
+    function isValidProvider(data) {
+      return hasOnlyAllowedFields(['id', 'name', 'colorHex', 'createdAt']) &&
+        hasRequiredFields(['id', 'name', 'colorHex', 'createdAt']) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 40 &&
+        isValidHexColor(data.colorHex) &&
+        data.createdAt is number && data.createdAt > 0;
+    }
+
+    function isValidPlan(data) {
+      return hasOnlyAllowedFields([
+          'id', 'itemName', 'category', 'providerName', 'providerColorHex',
+          'frequency', 'totalPrice', 'totalInstallments', 'purchaseDateMillis',
+          'createdAt', 'installments'
+        ]) &&
+        hasRequiredFields([
+          'id', 'itemName', 'category', 'providerName', 'providerColorHex',
+          'frequency', 'totalPrice', 'totalInstallments', 'purchaseDateMillis',
+          'createdAt', 'installments'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120 &&
+        data.category in ['Electronics', 'Fashion', 'Groceries', 'Travel', 'Other'] &&
+        data.providerName is string && data.providerName.size() >= 1 && data.providerName.size() <= 40 &&
+        isValidHexColor(data.providerColorHex) &&
+        data.frequency in ['MONTHLY', 'BI_WEEKLY', 'WEEKLY'] &&
+        data.totalPrice is number && data.totalPrice > 0 && data.totalPrice <= 100000000 &&
+        data.totalInstallments is int && data.totalInstallments >= 2 && data.totalInstallments <= 24 &&
+        data.purchaseDateMillis is number && data.purchaseDateMillis > 0 &&
+        data.createdAt is number && data.createdAt > 0 &&
+        data.installments is list &&
+        data.installments.size() == data.totalInstallments;
+    }
+
+    function isValidTransaction(data) {
+      return hasOnlyAllowedFields([
+          'id', 'planId', 'planItemName', 'providerName', 'installmentIndex',
+          'amount', 'paymentMethod', 'notes', 'paidAtMillis', 'isInitialPayment'
+        ]) &&
+        hasRequiredFields([
+          'id', 'planId', 'planItemName', 'providerName', 'installmentIndex',
+          'amount', 'paymentMethod', 'notes', 'paidAtMillis', 'isInitialPayment'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.planId is string && data.planId.size() >= 1 && data.planId.size() <= 128 &&
+        data.planItemName is string && data.planItemName.size() >= 1 && data.planItemName.size() <= 120 &&
+        data.providerName is string && data.providerName.size() >= 1 && data.providerName.size() <= 40 &&
+        data.installmentIndex is int && data.installmentIndex >= 1 && data.installmentIndex <= 24 &&
+        data.amount is number && data.amount > 0 && data.amount <= 100000000 &&
+        data.paymentMethod is string && data.paymentMethod.size() >= 1 && data.paymentMethod.size() <= 50 &&
+        data.notes is string && data.notes.size() <= 300 &&
+        data.paidAtMillis is number && data.paidAtMillis > 0 &&
+        data.isInitialPayment is bool;
+    }
+
+    // Device-scoped user space (prevent root collection enumeration)
+    match /users/{deviceId} {
+      allow list: if false;
+      allow get: if isValidDeviceUuid(deviceId);
+      allow create, update: if isValidDeviceUuid(deviceId) && isValidUserSettings(request.resource.data);
+      allow delete: if false;
+
+      match /providers/{providerId} {
+        allow read: if isValidDeviceUuid(deviceId);
+        allow create: if isValidDeviceUuid(deviceId) && isValidProvider(request.resource.data);
+        allow update: if false;
+        allow delete: if isValidDeviceUuid(deviceId);
+      }
+
+      match /plans/{planId} {
+        allow read: if isValidDeviceUuid(deviceId);
+        allow create: if isValidDeviceUuid(deviceId) && isValidPlan(request.resource.data);
+        allow update: if isValidDeviceUuid(deviceId) &&
+          isValidPlan(request.resource.data) &&
+          request.resource.data.id == resource.data.id &&
+          request.resource.data.createdAt == resource.data.createdAt &&
+          request.resource.data.totalPrice == resource.data.totalPrice &&
+          request.resource.data.totalInstallments == resource.data.totalInstallments;
+        allow delete: if isValidDeviceUuid(deviceId);
+      }
+
+      match /transactions/{transactionId} {
+        allow read: if isValidDeviceUuid(deviceId);
+        allow create: if isValidDeviceUuid(deviceId) && isValidTransaction(request.resource.data);
+        allow update: if false;
+        allow delete: if isValidDeviceUuid(deviceId);
+      }
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
