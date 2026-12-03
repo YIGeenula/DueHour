@@ -4,12 +4,6 @@
 <!-- Animated Header Banner -->
 <img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=1,2,9,20,24&height=180&section=header&text=DueHour&fontSize=50&fontAlignY=35&animation=twinkling&desc=Smart%20BNPL%20Installment%20Tracker%20%E2%80%A2%20Koko%20%E2%80%A2%20Mintpay%20%E2%80%A2%20Payzy&descAlignY=62&descSize=18" width="100%" />
 
-<br />
-
-<img src="./DHIcon.png" alt="DueHour App Icon" width="110" />
-
-<br /><br />
-
 <!-- Animated Typing SVG -->
 <a href="https://github.com/DueHour">
   <img src="https://readme-typing-svg.demolab.com?font=Inter&weight=600&size=20&duration=3000&pause=1000&color=0EA5E9&center=true&vCenter=true&width=600&lines=Track+Koko%2C+Mintpay+%26+Payzy+Installments;Never+Miss+a+BNPL+Due+Date+Again;Smart+Alerts%2C+Ledger+%26+Home+Screen+Widget" alt="Typing SVG" />
