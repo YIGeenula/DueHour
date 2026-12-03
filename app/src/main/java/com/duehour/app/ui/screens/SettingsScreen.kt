@@ -29,20 +29,29 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import com.duehour.app.util.AppUpdater
+import com.duehour.app.util.ReleaseInfo
+import com.duehour.app.util.UpdateCheckResult
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -546,6 +555,142 @@ fun SettingsScreen(
                         )
                     }
                 }
+            }
+        }
+
+        // App Updates (GitHub Releases)
+        item {
+            val coroutineScope = rememberCoroutineScope()
+            var isChecking by remember { mutableStateOf(false) }
+            var isDownloading by remember { mutableStateOf(false) }
+            var downloadProgress by remember { mutableStateOf(0) }
+            var availableRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
+            val currentVersion = remember { AppUpdater.getCurrentVersionName(context) }
+
+            SwissCard(contentPadding = PaddingValues(18.dp)) {
+                SectionOverline(text = "APP UPDATES")
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Current Version: v$currentVersion",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                if (isDownloading) {
+                    Text(
+                        text = "Downloading update... $downloadProgress%",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = CobaltLink,
+                            fontWeight = FontWeight.Medium
+                        )
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { downloadProgress / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = CobaltLink
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        if (isChecking || isDownloading) return@OutlinedButton
+                        isChecking = true
+                        coroutineScope.launch {
+                            when (val result = AppUpdater.checkForUpdate(context)) {
+                                is UpdateCheckResult.UpdateAvailable -> {
+                                    availableRelease = result.release
+                                }
+                                is UpdateCheckResult.UpToDate -> {
+                                    onShowMessage("You're already on the latest version (v$currentVersion).")
+                                }
+                                is UpdateCheckResult.Error -> {
+                                    onShowMessage(result.message)
+                                }
+                            }
+                            isChecking = false
+                        }
+                    },
+                    enabled = !isChecking && !isDownloading,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = CobaltLink
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.SystemUpdate,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isChecking) "Checking for Updates..." else "Check for Updates",
+                        style = MaterialTheme.typography.labelLarge.copy(color = CobaltLink)
+                    )
+                }
+            }
+
+            availableRelease?.let { release ->
+                AlertDialog(
+                    onDismissRequest = { if (!isDownloading) availableRelease = null },
+                    title = {
+                        Text(
+                            text = "Update Available (v${release.versionName})",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                    },
+                    text = {
+                        Text(
+                            text = release.releaseNotes.ifBlank {
+                                "A new version of DueHour is ready to install over your current version."
+                            },
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                if (!AppUpdater.canRequestPackageInstalls(context)) {
+                                    onShowMessage("Please allow 'Install unknown apps' for DueHour, then tap Update again.")
+                                    AppUpdater.openInstallPermissionSettings(context)
+                                    return@Button
+                                }
+                                availableRelease = null
+                                isDownloading = true
+                                downloadProgress = 0
+                                coroutineScope.launch {
+                                    val apkFile = AppUpdater.downloadApk(
+                                        context = context,
+                                        downloadUrl = release.apkDownloadUrl,
+                                        onProgress = { progress -> downloadProgress = progress }
+                                    )
+                                    isDownloading = false
+                                    if (apkFile != null) {
+                                        AppUpdater.installApk(context, apkFile)
+                                    } else {
+                                        onShowMessage("Failed to download update APK.")
+                                    }
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = CobaltLink)
+                        ) {
+                            Text("Update Now")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { availableRelease = null }) {
+                            Text("Later")
+                        }
+                    }
+                )
             }
         }
     }
