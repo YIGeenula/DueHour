@@ -17,6 +17,14 @@ class DeviceIdentityStore(context: Context) {
         return generated
     }
 
+    fun hasCompletedOnboarding(): Boolean {
+        return prefs.getBoolean(KEY_ONBOARDING_DONE, false)
+    }
+
+    fun setOnboardingCompleted(completed: Boolean) {
+        prefs.edit().putBoolean(KEY_ONBOARDING_DONE, completed).apply()
+    }
+
     fun saveCachedSettings(settings: UserSettings) {
         prefs.edit()
             .putString(KEY_USER_NAME, settings.userName)
@@ -54,5 +62,6 @@ class DeviceIdentityStore(context: Context) {
         private const val KEY_NOTIF_DUE = "notif_due"
         private const val KEY_NOTIF_OVERDUE = "notif_overdue"
         private const val KEY_SELECTED_THEME = "selected_theme"
+        private const val KEY_ONBOARDING_DONE = "onboarding_done"
     }
 }

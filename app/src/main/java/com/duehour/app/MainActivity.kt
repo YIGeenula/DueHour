@@ -107,7 +107,19 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
             DueHourTheme(themeMode = themeMode) {
-                DueHourApp(viewModel = viewModel)
+                val showWelcome by viewModel.showWelcomeScreen.collectAsStateWithLifecycle()
+                androidx.compose.animation.Crossfade(
+                    targetState = showWelcome,
+                    label = "welcome_transition"
+                ) { isWelcome ->
+                    if (isWelcome) {
+                        com.duehour.app.ui.screens.WelcomeScreen(
+                            onContinue = viewModel::completeOnboarding
+                        )
+                    } else {
+                        DueHourApp(viewModel = viewModel)
+                    }
+                }
             }
         }
     }

@@ -501,6 +501,17 @@ class DueHourViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private val showWelcomeState = MutableStateFlow(!identityStore.hasCompletedOnboarding())
+    val showWelcomeScreen: StateFlow<Boolean> = showWelcomeState.asStateFlow()
+
+    fun completeOnboarding(userName: String) {
+        val clean = userName.trim()
+        if (clean.isEmpty()) return
+        identityStore.setOnboardingCompleted(true)
+        showWelcomeState.value = false
+        updateUserName(clean)
+    }
+
     fun updateUserName(newName: String) {
         val clean = newName.trim().ifEmpty { "Fintech User" }
         val updated = uiState.value.userSettings.copy(userName = clean)
